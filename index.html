@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tugas 8 - Eksplorasi Geometri Three.js AR</title>
+  <style>
+    html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; background: #0f172a; color: #fff; }
+    #intro { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; }
+    #startBtn { padding: 16px 28px; font-size: 16px; font-weight: 700; border: 0; border-radius: 12px; background: #0d9488; color: #fff; cursor: pointer; }
+    #status { font-size: 14px; opacity: .8; max-width: 320px; }
+    #endBtn { display: none; position: fixed; top: 16px; right: 16px; padding: 10px 16px; border: 0; border-radius: 8px; background: rgba(0,0,0,.6); color: #fff; z-index: 10; }
+  </style>
+</head>
+<body>
+  <div id="intro">
+    <h2>Tugas 8: Torus AR</h2>
+    <button id="startBtn">MULAI SESI AUGMENTED REALITY</button>
+    <div id="status">Memeriksa dukungan WebXR...</div>
+  </div>
+  <button id="endBtn">Berhenti</button>
+
+  <!-- Three.js r128 via Cloudflare CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+    const startBtn = document.getElementById('startBtn');
+    const endBtn = document.getElementById('endBtn');
+    const statusEl = document.getElementById('status');
+    const intro = document.getElementById('intro');
+
+    // Scene & camera
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.01, 20);
+
+    // Renderer: WebXR aktif + background transparan (alpha) agar kamera nyata terlihat
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(window.devicePixelRatio);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.xr.enabled = true;
+    renderer.xr.setReferenceSpaceType('local');
+    document.body.appendChild(renderer.domElement);
+    renderer.domElement.style.display = 'none';
+
+    // 1) Geometri torus (jari-jari 15cm, tebal pipa 5cm)
+    const geometry = new THREE.TorusGeometry(0.15, 0.05, 16, 100);
+
+    // 2) Material pencahayaan realistis
+    const material = new THREE.MeshStandardMaterial({ color: 0x0d9488, roughness: 0.2, metalness: 0.8 });
+
+    const torus = new THREE.Mesh(geometry, material);
+    torus.position.set(0, 0, -0.6); // 60cm di depan kamera
+    scene.add(torus);
+
+    // 3) Sumber cahaya
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.5);
+    dirLight.position.set(1, 2, 1);
+    scene.add(dirLight);
+    scene.add(new THREE.AmbientLight(0x404040));
+
+    // Cek dukungan AR
+    if (navigator.xr) {
+      navigator.xr.isSessionSupported('immersive-ar').then((ok) => {
+        if (ok) {
+          statusEl.textContent = 'Perangkat mendukung AR. Tekan tombol untuk mulai.';
+        } else {
+          statusEl.textContent = 'immersive-ar tidak didukung. Gunakan Chrome Android + Google Play Services for AR.';
+          startBtn.disabled = true;
+        }
+      });
+    } else {
+      statusEl.textContent = 'WebXR tidak tersedia. Pastikan memakai HTTPS (ngrok) atau localhost, di Chrome Android.';
+      startBtn.disabled = true;
+    }
+
+    let currentSession = null;
+
+    startBtn.addEventListener('click', async () => {
+      try {
+        const session = await navigator.xr.requestSession('immersive-ar', {
+          requiredFeatures: ['local']
+        });
+        currentSession = session;
+        renderer.xr.setSession(session);
+        renderer.domElement.style.display = 'block';
+        intro.style.display = 'none';
+        endBtn.style.display = 'block';
+        session.addEventListener('end', () => {
+          currentSession = null;
+          renderer.domElement.style.display = 'none';
+          intro.style.display = 'flex';
+          endBtn.style.display = 'none';
+        });
+      } catch (e) {
+        statusEl.textContent = 'Gagal memulai AR: ' + e.message;
+      }
+    });
+
+    endBtn.addEventListener('click', () => { if (currentSession) currentSession.end(); });
+
+    // Render loop 60 FPS via setAnimationLoop (wajib untuk WebXR)
+    renderer.setAnimationLoop(() => {
+      torus.rotation.x += 0.01;
+      torus.rotation.y += 0.02;
+      renderer.render(scene, camera);
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
